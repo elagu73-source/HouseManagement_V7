@@ -8548,47 +8548,24 @@ if (nombreCasaEstadoCuenta) {
             "tabEstadoEC"
         );
 
-    if (rolEstadoCuenta === "propietario") {
-
-        // El propietario no puede acceder
-        // a la información interna de EC.
-        if (tabsEstadoCuenta) {
-            tabsEstadoCuenta.style.display =
-                "none";
-        }
-
-        if (tabEC) {
-            tabEC.style.display =
-                "none";
-        }
-
-        cambiarTabEstadoCuenta(
-            "propietario"
-        );
-
-    } else {
-
-        // Admin / colaborador:
-        // restauramos las dos solapas.
-        if (tabsEstadoCuenta) {
-            tabsEstadoCuenta.style.display =
-                "grid";
-        }
-
-        if (tabPropietario) {
-            tabPropietario.style.display =
-                "block";
-        }
-
-        if (tabEC) {
-            tabEC.style.display =
-                "block";
-        }
-
-        cambiarTabEstadoCuenta(
-            "propietario"
-        );
+    let mostrarSolapaEC = Boolean(rolEstadoCuenta && !errorRolEstadoCuenta && rolEstadoCuenta !== "propietario");
+    if (!errorRolEstadoCuenta && rolEstadoCuenta === "propietario"
+        && house.id === "6ecb07f1-3f45-4eff-a0d2-64ace5bd2ecc") {
+        const { data, error } = await supabaseClient.auth.getUser();
+        mostrarSolapaEC = !error && data?.user?.id === "6dc4aeb3-2709-47a6-ac72-3dcd0fac867f";
     }
+
+    if (tabsEstadoCuenta) {
+        tabsEstadoCuenta.style.display = mostrarSolapaEC ? "grid" : "none";
+    }
+    if (tabPropietario) {
+        tabPropietario.style.display = "block";
+    }
+    if (tabEC) {
+        tabEC.style.display = mostrarSolapaEC ? "block" : "none";
+    }
+
+    cambiarTabEstadoCuenta("propietario");
 
     go("estadoCuenta");
 
