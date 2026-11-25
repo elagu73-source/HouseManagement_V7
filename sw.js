@@ -1,4 +1,4 @@
-const CACHE_NAME = "house-management-v127";
+const CACHE_NAME = "house-management-v128";
 
 const ARCHIVOS = [
     "./",
@@ -10,9 +10,9 @@ const ARCHIVOS = [
     "./css/style.css?v=23",
 
     "./js/supabase.js?v=113",
-    "./js/storage.js?v=4",
+    "./js/storage.js?v=5",
     "./js/photos.js?v=2",
-    "./js/app.js?v=204",
+    "./js/app.js?v=205",
 
     "./logo-house-management.png",
 

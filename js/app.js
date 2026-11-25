@@ -7209,7 +7209,7 @@ botonValoracion.onclick = function(event) {
         "";
 
     const link =
-    h.valoracion_url ||
+    getHouseReviewUrl(h) ||
     linksValoracion[nombreCasa];
 
     if (!link) {
@@ -7454,6 +7454,45 @@ obtenerPrimeraFoto(current, function(url){
 });
 }
 
+function getGoogleMapsUrl(value) {
+    if (typeof value !== "string" || !/^https:\/\//i.test(value.trim())) return null;
+
+    try {
+        const url = new URL(value.trim());
+        if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+
+        const directMaps = [ "google.com", "www.google.com", "google.com.ar", "www.google.com.ar" ].includes(url.hostname)
+            && /^\/maps(?:\/|$)/.test(url.pathname);
+        const shortMaps = url.hostname === "maps.app.goo.gl"
+            && /^\/[A-Za-z0-9]+\/?$/.test(url.pathname);
+        const legacyMaps = url.hostname === "goo.gl"
+            && /^\/maps\/[A-Za-z0-9]+\/?$/.test(url.pathname);
+        const mapsDomain = ["maps.google.com", "maps.google.com.ar"].includes(url.hostname)
+            && (url.pathname === "/" || /^\/maps(?:\/|$)/.test(url.pathname));
+
+        return directMaps || shortMaps || legacyMaps || mapsDomain ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+function getHouseReviewUrl(house) {
+    return getGoogleMapsUrl(house.valoracion_url) ? "" : (house.valoracion_url ?? "");
+}
+
+function renderInfoGoogleMapsLink(value) {
+    const link = document.getElementById("infoGoogleMapsLink");
+    const url = getGoogleMapsUrl(value);
+
+    if (url) {
+        link.href = url;
+    } else {
+        link.removeAttribute("href");
+    }
+
+    link.hidden = !url;
+}
+
 async function openInfoGeneral(){
 
     const h = houses[current];
@@ -7488,9 +7527,10 @@ async function openInfoGeneral(){
     document.getElementById('infoAlarma').value =
         h.alarma ?? '';
 
-        document.getElementById(
-    "infoValoracionUrl"
-).value = h.valoracion_url ?? "";
+    document.getElementById("infoValoracionUrl").value = getHouseReviewUrl(h);
+
+    document.getElementById("infoGoogleMapsUrl").value = h.google_maps_url ?? "";
+    renderInfoGoogleMapsLink(h.google_maps_url);
 
     document.getElementById('infoObservaciones').value =
     h.obs ?? '';
@@ -7517,6 +7557,8 @@ const puedeEditarInfoGeneral =
     "infoBanios",
     "infoWifi",
     "infoAlarma",
+    "infoGoogleMapsUrl",
+    "infoValoracionUrl",
     "infoObservaciones"
 ].forEach(id => {
     const campo = document.getElementById(id);
@@ -7544,12 +7586,24 @@ go('infoGeneral');
 
 async function guardarInfoGeneral() {
 
-    const h = houses[current];
+    const house = houses[current];
 
-    if (!h) {
+    if (!house) {
         console.error("❌ No se encontró la propiedad actual");
         return;
     }
+
+    const mapsInput = document.getElementById("infoGoogleMapsUrl");
+    const mapsValue = mapsInput.value.trim();
+    const mapsUrl = getGoogleMapsUrl(mapsValue);
+    if (mapsValue && !mapsUrl) {
+        alert("Pegá un enlace HTTPS válido de Google Maps.");
+        mapsInput.focus();
+        return;
+    }
+
+    const h = { ...house };
+    const mapsChanged = mapsUrl !== (house.google_maps_url ?? null);
 
     h.nombre = document.getElementById("infoNombre").value;
     h.name = h.nombre;
@@ -7583,10 +7637,8 @@ async function guardarInfoGeneral() {
     h.alarma =
         document.getElementById("infoAlarma").value;
 
-        h.valoracion_url =
-    document.getElementById(
-        "infoValoracionUrl"
-    ).value.trim();
+    const reviewUrl = document.getElementById("infoValoracionUrl").value.trim();
+    h.valoracion_url = reviewUrl || (getGoogleMapsUrl(house.valoracion_url) ? house.valoracion_url : "");
 
     h.obs =
         document.getElementById("infoObservaciones").value;
@@ -7595,7 +7647,16 @@ async function guardarInfoGeneral() {
    mostrarLoader("Guardando casa...");
 
 try {
-    await saveHouseToSupabase(h);
+    const saved = await saveHouseToSupabase(h, mapsChanged ? mapsUrl : undefined);
+    if (!saved) {
+        alert("No se pudo guardar la información de la casa. Volvé a intentar.");
+        return;
+    }
+
+    if (mapsChanged) h.google_maps_url = mapsUrl;
+    Object.assign(house, h);
+    mapsInput.value = mapsUrl ?? "";
+    renderInfoGoogleMapsLink(mapsUrl);
 
     const savedHouseId = h.id;
 

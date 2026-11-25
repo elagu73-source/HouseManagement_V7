@@ -1,11 +1,11 @@
-async function saveHouseToSupabase(house) {
+async function saveHouseToSupabase(house, googleMapsUrl) {
     try {
         const { data: userData, error: userError } =
             await supabaseClient.auth.getUser();
 
         if (userError || !userData.user) {
             console.error('❌ No hay usuario autenticado:', userError);
-            return;
+            return false;
         }
 
         const userId = userData.user.id;
@@ -61,7 +61,7 @@ valoracion_url:
                     '❌ Error guardando casa:',
                     houseError
                 );
-                return;
+                return false;
             }
 
             const { error: relationError } =
@@ -77,13 +77,12 @@ valoracion_url:
                     '❌ Error vinculando casa al usuario:',
                     relationError
                 );
-                return;
+                return false;
             }
 
         } else {
 
-            const { error: houseError } =
-                await supabaseClient
+            const update = supabaseClient
                     .from('houses')
                     .update({
                         nombre: house.nombre || '',
@@ -114,24 +113,30 @@ valoracion_url:
                         ingreso: house.ingreso || '',
                         rating: house.rating || '',
 valoracion_url:
-    house.valoracion_url || null
+    house.valoracion_url || null,
+                        ...(googleMapsUrl !== undefined && { google_maps_url: googleMapsUrl })
                     })
                     .eq('id', house.id);
+            const { error: houseError } = await (
+                googleMapsUrl === undefined ? update : update.select('id').single()
+            );
 
             if (houseError) {
                 console.error(
                     '❌ Error actualizando casa:',
                     houseError
                 );
-                return;
+                return false;
             }
 
         }
 
+        return true;
     } catch (error) {
         console.error(
             '❌ Error inesperado:',
             error
         );
+        return false;
     }
 }

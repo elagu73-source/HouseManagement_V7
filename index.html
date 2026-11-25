@@ -626,7 +626,19 @@
 <label>Alarma</label>
 <input id="infoAlarma">
 
-<label>Agregar link de casa</label>
+<label for="infoGoogleMapsUrl">Agregar link de casa</label>
+<input
+    id="infoGoogleMapsUrl"
+    type="url"
+    placeholder="https://maps.app.goo.gl/..."
+>
+<div>
+    <a id="infoGoogleMapsLink" target="_blank" rel="noopener noreferrer" hidden>
+        Ver ubicación en Google Maps
+    </a>
+</div>
+
+<label for="infoValoracionUrl">Link de valoración de la estadía</label>
 <input
     id="infoValoracionUrl"
     type="url"
@@ -1966,9 +1978,9 @@ onclick="cerrarVisorFoto()">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase.js?v=113"></script>
-<script src="js/storage.js?v=4"></script>
+<script src="js/storage.js?v=5"></script>
 <script src="js/photos.js?v=2"></script>
-<script src="js/app.js?v=204"></script>
+<script src="js/app.js?v=205"></script>
 <script>
 function togglePhotoAmbiente(event) {
     event.stopPropagation();
