@@ -3202,6 +3202,203 @@ calendarioComisionLimpieza = "";
     window.scrollTo(0, 0);
 }
 
+async function mostrarAutorizacionIngreso(contenedor, reserva, detalle, resumenContacto) {
+    try {
+        const [rol, superadmin] = await Promise.all([
+            supabaseClient.rpc("current_organization_role"),
+            supabaseClient.rpc("current_user_is_superadmin")
+        ]);
+        const puedeEditar = (!rol.error && rol.data === "admin") ||
+            (!superadmin.error && superadmin.data === true);
+        if (!puedeEditar && (rol.error || rol.data !== "propietario")) return;
+        if (!contenedor.isConnected) return;
+
+        const estado = document.createElement("p");
+        estado.setAttribute("role", "status");
+        estado.textContent = "Cargando datos de ingreso…";
+        contenedor.appendChild(estado);
+
+        const { data, error } = await supabaseClient
+            .from("reservation_entry_access")
+            .select("holder_dni, holder_authorized, vehicle_plate, companions, revision")
+            .eq("reservation_id", reserva.id)
+            .maybeSingle();
+        if (error) {
+            estado.textContent = "No se pudieron cargar los datos de ingreso.";
+            return;
+        }
+        estado.textContent = "";
+        if (!contenedor.isConnected) return;
+        crearFormularioAutorizacionIngreso(contenedor, estado, reserva.id, detalle, data, puedeEditar);
+        resumenContacto?.remove();
+    } catch {
+        const estado = document.createElement("p");
+        estado.textContent = "No se pudieron cargar los datos de ingreso.";
+        contenedor.appendChild(estado);
+    }
+}
+
+function crearFormularioAutorizacionIngreso(contenedor, estado, reservaId, detalle, data, puedeEditar) {
+    const formulario = document.createElement("form");
+    formulario.className = "reserva-ingreso-form";
+    const campos = document.createElement("fieldset");
+    campos.disabled = !puedeEditar;
+    formulario.appendChild(campos);
+
+    function campo(destino, etiqueta, valor, opciones = {}) {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        label.append(input, document.createTextNode(etiqueta));
+        if (opciones.tipo === "checkbox") {
+            input.type = "checkbox";
+            input.checked = valor === true;
+            label.className = "reserva-ingreso-tilde";
+        } else {
+            label.prepend(label.lastChild);
+            input.type = opciones.tipo ?? "text";
+            input.value = valor ?? "";
+            input.maxLength = opciones.maximo ?? 100;
+            input.autocomplete = "off";
+            if (opciones.dni) input.inputMode = "numeric";
+            if (opciones.tipo === "number") input.min = "1";
+        }
+        destino.appendChild(label);
+        return input;
+    }
+
+    const titular = campo(campos, "Nombre y apellido", detalle?.tenant_name);
+    const correo = campo(campos, "Correo electrónico", detalle?.tenant_email, { tipo: "email", maximo: 254 });
+    const celular = campo(campos, "Celular", detalle?.tenant_phone, { tipo: "tel", maximo: 40 });
+    const cantidad = campo(campos, "Cantidad de huéspedes", detalle?.guest_count, { tipo: "number" });
+    const dni = campo(campos, "DNI del titular", data?.holder_dni, { maximo: 20, dni: true });
+    const patente = campo(campos, "Patente del auto", data?.vehicle_plate, { maximo: 16 });
+    const tituloAutorizacion = document.createElement("h3");
+    tituloAutorizacion.textContent = "Autorización de ingreso al barrio";
+    campos.appendChild(tituloAutorizacion);
+    const titularAutorizado = campo(campos, "Titular autorizado", data?.holder_authorized, { tipo: "checkbox" });
+
+    const titulo = document.createElement("h4");
+    titulo.textContent = "Acompañantes";
+    campos.appendChild(titulo);
+    const filas = [];
+    const lista = document.createElement("div");
+    campos.appendChild(lista);
+
+    function agregarAcompanante(acompanante = {}) {
+        const fila = document.createElement("fieldset");
+        const encabezado = document.createElement("legend");
+        encabezado.textContent = "Acompañante";
+        fila.appendChild(encabezado);
+        const nombre = campo(fila, "Nombre", acompanante.nombre);
+        const apellido = campo(fila, "Apellido", acompanante.apellido);
+        const documento = campo(fila, "DNI", acompanante.dni, { maximo: 20, dni: true });
+        const autorizado = campo(fila, "Autorizado", acompanante.autorizado, { tipo: "checkbox" });
+        const camposFila = { nombre, apellido, documento, autorizado };
+        if (puedeEditar) {
+            const quitar = document.createElement("button");
+            quitar.type = "button";
+            quitar.textContent = "Quitar acompañante";
+            quitar.onclick = () => {
+                filas.splice(filas.indexOf(camposFila), 1);
+                fila.remove();
+            };
+            fila.appendChild(quitar);
+        }
+        filas.push(camposFila);
+        lista.appendChild(fila);
+    }
+
+    for (const acompanante of data?.companions ?? []) agregarAcompanante(acompanante);
+    if (puedeEditar) {
+        function sugerirAcompanantes() {
+            const sugeridos = Math.min(100, Math.max(0, Math.floor(Number(cantidad.value) || 0) - 1));
+            while (filas.length < sugeridos) agregarAcompanante();
+        }
+        sugerirAcompanantes();
+        cantidad.addEventListener("change", sugerirAcompanantes);
+        const agregar = document.createElement("button");
+        agregar.type = "button";
+        agregar.textContent = "Agregar acompañante";
+        agregar.onclick = () => {
+            if (filas.length < 100) agregarAcompanante();
+        };
+        campos.appendChild(agregar);
+    } else if (filas.length === 0) {
+        lista.textContent = "No hay acompañantes cargados.";
+    }
+
+    contenedor.insertBefore(formulario, estado);
+    if (!puedeEditar) return;
+
+    const guardar = document.createElement("button");
+    guardar.type = "submit";
+    guardar.className = "btn";
+    guardar.textContent = "Guardar datos de ingreso";
+    formulario.appendChild(guardar);
+    let revision = data?.revision;
+
+    formulario.onsubmit = async event => {
+        event.preventDefault();
+        if (guardar.disabled) return;
+        const acompanantes = filas.map(({ nombre, apellido, documento, autorizado }) => ({
+            nombre: nombre.value.trim(),
+            apellido: apellido.value.trim(),
+            dni: documento.value.trim(),
+            autorizado: autorizado.checked
+        })).filter(persona => persona.nombre || persona.apellido || persona.dni || persona.autorizado);
+
+        if (titularAutorizado.checked && !dni.value.trim()) {
+            estado.textContent = "Cargá el DNI del titular antes de marcarlo como autorizado.";
+            dni.focus();
+            return;
+        }
+        if (acompanantes.some(persona => persona.autorizado && (!persona.nombre || !persona.apellido || !persona.dni))) {
+            estado.textContent = "Completá nombre, apellido y DNI de cada acompañante autorizado.";
+            return;
+        }
+
+        guardar.disabled = true;
+        campos.disabled = true;
+        estado.textContent = "Guardando datos de ingreso…";
+        try {
+            const cambios = {
+                holder_dni: dni.value.trim(),
+                holder_authorized: titularAutorizado.checked,
+                vehicle_plate: patente.value.trim().toUpperCase(),
+                companions: acompanantes,
+                tenant_name: titular.value.trim(),
+                tenant_email: correo.value.trim(),
+                tenant_phone: celular.value.trim(),
+                guest_count: cantidad.value ? Number(cantidad.value) : null
+            };
+            const { data: guardado, error } = await supabaseClient.rpc("guardar_autorizacion_reserva", {
+                p_reservation_id: reservaId,
+                p_revision: revision ?? null,
+                p_data: cambios
+            });
+            if (error?.code === "23505" || (!error && !guardado)) {
+                estado.textContent = "Los datos cambiaron. Volvé a abrir la reserva y revisá la versión guardada.";
+                return;
+            }
+            if (error) throw error;
+            revision = guardado;
+            Object.assign(detalle, {
+                tenant_name: cambios.tenant_name,
+                tenant_email: cambios.tenant_email,
+                tenant_phone: cambios.tenant_phone,
+                guest_count: cambios.guest_count
+            });
+            patente.value = cambios.vehicle_plate;
+            estado.textContent = "Datos de ingreso guardados.";
+        } catch {
+            estado.textContent = "No se pudieron guardar los datos de ingreso. Volvé a intentar.";
+        } finally {
+            guardar.disabled = false;
+            campos.disabled = false;
+        }
+    };
+}
+
 async function abrirDetalleReserva(reserva) {
     if (!reserva || !reserva.id) {
         mostrarAvisoHM(
@@ -3273,7 +3470,7 @@ async function abrirDetalleReserva(reserva) {
         datos.style.gap = "8px";
 
         const lineas = [
-            "Nombre: " +
+            "Nombre y apellido: " +
                 (
                     detalle?.tenant_name ||
                     "Sin informar"
@@ -3305,6 +3502,9 @@ async function abrirDetalleReserva(reserva) {
 
         inquilino.appendChild(titulo);
         inquilino.appendChild(datos);
+        const acceso = document.createElement("div");
+        inquilino.appendChild(acceso);
+        void mostrarAutorizacionIngreso(acceso, reserva, detalle ?? (reserva.reservation_details = {}), datos);
     }
 
     // ============================================

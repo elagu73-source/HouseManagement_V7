@@ -3787,3 +3787,31 @@ ESTADO DE CUENTA - MOVIMIENTOS PROPIETARIO MOBILE
 .informe-alquileres-anio > .informe-alquileres-mes {
     margin: 12px 0;
 }
+
+.reserva-ingreso-form fieldset {
+    min-width: 0;
+    margin: 0 0 12px;
+    padding: 12px;
+    border: 1px solid #ddd8cd;
+    border-radius: 10px;
+}
+
+.reserva-ingreso-form label {
+    display: block;
+    margin-bottom: 8px;
+}
+
+.reserva-ingreso-form label.reserva-ingreso-tilde {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+}
+
+.reserva-ingreso-form .reserva-ingreso-tilde input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--cb-navy);
+}
