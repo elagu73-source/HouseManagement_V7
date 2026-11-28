@@ -533,6 +533,7 @@ window.hmHandleBack = function() {
 
     if (
         activeScreen === "activityHistory" ||
+        activeScreen === "informeAlquileres" ||
         activeScreen === "property" ||
         activeScreen === "usuarios" ||
         activeScreen ===
@@ -2294,6 +2295,8 @@ tarjeta.append(
 }
 
 async function render(){
+    const informeAlquileresAccess = document.getElementById("informeAlquileresAccess");
+    informeAlquileresAccess.style.display = "none";
         const thisRender = ++renderVersion;
     const c = document.getElementById('houses');
     c.innerHTML = '';
@@ -2439,6 +2442,10 @@ if (resumenCuentasAccess) {
         puedeVerResumenCuentas
             ? "block"
             : "none";
+
+    if (thisRender === renderVersion) {
+        informeAlquileresAccess.style.display = puedeVerResumenCuentas ? "block" : "none";
+    }
 }
 
 await aplicarModulosOrganizacion();
@@ -5393,6 +5400,152 @@ async function editarTituloTareaPreparacion(
     await abrirPreparacionReserva(
         preparacionReservaActual
     );
+}
+
+async function cargarInformeAlquileres(casasPorId) {
+    const ids = [...casasPorId.keys()];
+    const reservas = [];
+    const tamanoPagina = 50;
+
+    for (let i = 0; i < ids.length; i += tamanoPagina) {
+        const idsCasas = ids.slice(i, i + tamanoPagina);
+
+        for (let desde = 0; ; desde += tamanoPagina) {
+            const { data: pagina, error } = await supabaseClient
+                .from("house_reservations")
+                .select("id, house_id, check_in, check_out")
+                .in("house_id", idsCasas)
+                .order("id")
+                .range(desde, desde + tamanoPagina - 1);
+            if (error) throw error;
+            if (!pagina.length) break;
+
+            const { data: detalles, error: errorDetalles } = await supabaseClient
+                .from("reservation_details")
+                .select("reservation_id, tenant_name, tenant_phone")
+                .in("reservation_id", pagina.map(reserva => reserva.id));
+            if (errorDetalles) throw errorDetalles;
+
+            const detallesPorId = new Map(detalles.map(detalle => [detalle.reservation_id, detalle]));
+            for (const reserva of pagina) {
+                reservas.push({
+                    ...reserva,
+                    casa: casasPorId.get(reserva.house_id),
+                    detalle: detallesPorId.get(reserva.id)
+                });
+            }
+
+            if (pagina.length < tamanoPagina) break;
+        }
+    }
+
+    return reservas.sort((a, b) =>
+        a.check_in.localeCompare(b.check_in) ||
+        a.check_out.localeCompare(b.check_out) ||
+        a.casa.localeCompare(b.casa, "es-AR")
+    );
+}
+
+let versionInformeAlquileres = 0;
+
+async function abrirInformeAlquileres() {
+    if (window.usuarioAutenticado !== true) return;
+
+    const version = ++versionInformeAlquileres;
+    const estado = document.getElementById("informeAlquileresEstado");
+    const contenido = document.getElementById("informeAlquileresContenido");
+    contenido.replaceChildren();
+    estado.textContent = "Cargando alquileres…";
+    try {
+        const [rol, superadmin] = await Promise.all([
+            supabaseClient.rpc("current_organization_role"),
+            supabaseClient.rpc("current_user_is_superadmin")
+        ]);
+        if (version !== versionInformeAlquileres ||
+            document.querySelector(".screen.active")?.id !== "home") return;
+
+        const tieneAcceso = (!rol.error && rol.data === "admin") ||
+            (!superadmin.error && superadmin.data === true);
+        if (!tieneAcceso) {
+            mostrarAvisoHM("No tenés permisos para acceder al listado de alquileres.");
+            return;
+        }
+
+        await go("informeAlquileres");
+        window.scrollTo(0, 0);
+
+        const casasPorId = new Map(houses.filter(casa => casa.id).map(casa => [
+            casa.id,
+            casa.nombre || casa.name || casa.nombreCasa || casa.nombre_casa || "Propiedad sin nombre"
+        ]));
+        const reservas = await cargarInformeAlquileres(casasPorId);
+        if (version !== versionInformeAlquileres) return;
+        estado.textContent = reservas.length ? "" : "No hay alquileres cargados.";
+        if (reservas.length) renderListadoAlquileres(contenido, reservas);
+    } catch (error) {
+        if (version !== versionInformeAlquileres) return;
+        console.error("Error cargando el informe de alquileres:", error);
+        const mensaje = "No se pudo cargar el listado de alquileres. Volvé a Propiedades e intentá de nuevo.";
+        if (document.querySelector(".screen.active")?.id === "informeAlquileres") {
+            estado.textContent = mensaje;
+        } else if (document.querySelector(".screen.active")?.id === "home") {
+            mostrarAvisoHM(mensaje);
+        }
+    }
+}
+
+function renderListadoAlquileres(contenedor, reservas) {
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const proxima = reservas.find(reserva => fechaDesdeISO(reserva.check_in) >= hoy);
+    const formatoMes = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" });
+
+    let mesActual;
+    let lista;
+    for (const reserva of reservas) {
+        const ingreso = fechaDesdeISO(reserva.check_in);
+        const mes = reserva.check_in.slice(0, 7);
+
+        if (mes !== mesActual) {
+            mesActual = mes;
+            const bloque = document.createElement("section");
+            bloque.className = "informe-alquileres-mes";
+            const titulo = document.createElement("h3");
+            titulo.textContent = formatoMes.format(ingreso);
+            lista = document.createElement("ul");
+            lista.className = "informe-alquileres-lista";
+            bloque.append(titulo, lista);
+            contenedor.appendChild(bloque);
+        }
+
+        const fila = document.createElement("li");
+        const casa = document.createElement("h4");
+        casa.textContent = reserva.casa;
+        fila.appendChild(casa);
+
+        if (reserva === proxima) {
+            const indicador = document.createElement("span");
+            indicador.className = "informe-alquileres-proximo";
+            indicador.textContent = "Próximo ingreso";
+            fila.appendChild(indicador);
+        }
+
+        const fechas = document.createElement("div");
+        fechas.className = "informe-alquileres-fechas";
+        fechas.textContent = formatearFecha(ingreso) + " al " +
+            formatearFecha(fechaDesdeISO(reserva.check_out));
+
+        const nombre = document.createElement("div");
+        nombre.textContent = "Propietario / Inquilino: " +
+            (reserva.detalle?.tenant_name?.trim() || "Sin informar");
+
+        const celular = document.createElement("div");
+        celular.textContent = "Celular: " +
+            (reserva.detalle?.tenant_phone?.trim() || "Sin informar");
+
+        fila.append(fechas, nombre, celular);
+        lista.appendChild(fila);
+    }
 }
 
 function renderCalendarioCasa() {
