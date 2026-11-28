@@ -5479,9 +5479,11 @@ async function abrirInformeAlquileres() {
             casa.nombre || casa.name || casa.nombreCasa || casa.nombre_casa || "Propiedad sin nombre"
         ]));
         const reservas = await cargarInformeAlquileres(casasPorId);
-        if (version !== versionInformeAlquileres) return;
+        if (version !== versionInformeAlquileres ||
+            document.querySelector(".screen.active")?.id !== "informeAlquileres") return;
         estado.textContent = reservas.length ? "" : "No hay alquileres cargados.";
-        if (reservas.length) renderListadoAlquileres(contenido, reservas);
+        const bloqueInicial = renderListadoAlquileres(contenido, reservas);
+        bloqueInicial?.scrollIntoView({ block: "start", behavior: "instant" });
     } catch (error) {
         if (version !== versionInformeAlquileres) return;
         console.error("Error cargando el informe de alquileres:", error);
@@ -5500,11 +5502,29 @@ function renderListadoAlquileres(contenedor, reservas) {
     const proxima = reservas.find(reserva => fechaDesdeISO(reserva.check_in) >= hoy);
     const formatoMes = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" });
 
+    const anioEnCurso = String(hoy.getFullYear());
+    const mesEnCurso = anioEnCurso + "-" + String(hoy.getMonth() + 1).padStart(2, "0");
+    let bloqueInicial;
+    let ultimoBloqueDelAnio;
+    let anioActual;
+    let grupoAnual;
     let mesActual;
     let lista;
     for (const reserva of reservas) {
         const ingreso = fechaDesdeISO(reserva.check_in);
+        const anio = reserva.check_in.slice(0, 4);
         const mes = reserva.check_in.slice(0, 7);
+
+        if (anio !== anioActual) {
+            anioActual = anio;
+            grupoAnual = document.createElement("details");
+            grupoAnual.className = "informe-alquileres-anio";
+            grupoAnual.open = anio === anioEnCurso;
+            const encabezado = document.createElement("summary");
+            encabezado.textContent = anio;
+            grupoAnual.appendChild(encabezado);
+            contenedor.appendChild(grupoAnual);
+        }
 
         if (mes !== mesActual) {
             mesActual = mes;
@@ -5515,7 +5535,11 @@ function renderListadoAlquileres(contenedor, reservas) {
             lista = document.createElement("ul");
             lista.className = "informe-alquileres-lista";
             bloque.append(titulo, lista);
-            contenedor.appendChild(bloque);
+            grupoAnual.appendChild(bloque);
+            if (anio === anioEnCurso) {
+                ultimoBloqueDelAnio = bloque;
+                if (!bloqueInicial && mes >= mesEnCurso) bloqueInicial = bloque;
+            }
         }
 
         const fila = document.createElement("li");
@@ -5546,6 +5570,8 @@ function renderListadoAlquileres(contenedor, reservas) {
         fila.append(fechas, nombre, celular);
         lista.appendChild(fila);
     }
+
+    return bloqueInicial ?? ultimoBloqueDelAnio;
 }
 
 function renderCalendarioCasa() {
