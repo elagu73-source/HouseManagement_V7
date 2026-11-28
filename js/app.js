@@ -3029,6 +3029,8 @@ let calendarioReservas = [];
 let calendarioReservaEditando = null;
 let calendarioReservaViendo = null;
 let calendarioPuedeEditar = false;
+let calendarioPuedeCargarDni = false;
+let calendarioDniNuevo = "";
 let calendarioInquilinoNombre = "";
 let calendarioInquilinoEmail = "";
 let calendarioInquilinoTelefono = "";
@@ -3150,12 +3152,14 @@ async function cargarReservasCasa(houseId) {
 async function abrirCalendarioCasa(h) {
     calendarioCasaActual = h;
 
-    const { data: rolCalendario } =
-        await supabaseClient.rpc(
-            "current_organization_role"
-        );
+    const [{ data: rolCalendario }, { data: esSuperadmin }] = await Promise.all([
+        supabaseClient.rpc("current_organization_role"),
+        supabaseClient.rpc("current_user_is_superadmin")
+    ]);
+    calendarioPuedeCargarDni = rolCalendario === "admin" || esSuperadmin === true;
+    calendarioDniNuevo = "";
 
-    calendarioPuedeEditar =
+    calendarioPuedeEditar = esSuperadmin === true ||
         ["admin", "colaborador"].includes(
             rolCalendario
         );
@@ -6153,6 +6157,11 @@ datosInquilino.innerHTML = `
         placeholder="Cantidad"
     >
 
+    ${calendarioPuedeCargarDni && !calendarioReservaViendo && (!calendarioReservaEditando || calendarioDniNuevo) ? `
+    <label for="calTenantDni">DNI del titular</label>
+    <input id="calTenantDni" type="text" inputmode="numeric" maxlength="20" autocomplete="off">
+    ` : ""}
+
 
    <h3 style="
        margin-top:25px;
@@ -6329,6 +6338,11 @@ campoTelefono.value =
 
 campoHuespedes.value =
     calendarioCantidadHuespedes;
+const campoDni = document.getElementById("calTenantDni");
+if (campoDni) {
+    campoDni.value = calendarioDniNuevo;
+    campoDni.oninput = () => { calendarioDniNuevo = campoDni.value; };
+}
 
     campoImporteAlquiler.value =
     calendarioImporteAlquiler;
@@ -6508,6 +6522,7 @@ editarReserva.onclick = function() {
     borradoresCobrosHM.delete(reserva.id);
     calendarioReservaViendo = null;
     calendarioReservaEditando = reserva.id;
+    calendarioDniNuevo = "";
 
     calendarioIngreso =
         fechaDesdeISO(reserva.check_in);
@@ -7057,6 +7072,39 @@ if (errorDetalle || !detalleGuardado) {
     return;
 }
 
+const dniNuevo = campoDni?.value.trim();
+if (dniNuevo) {
+    try {
+        const { data: revision, error } = await supabaseClient.rpc("guardar_autorizacion_reserva", {
+            p_reservation_id: reservationId,
+            p_revision: null,
+            p_data: {
+                holder_dni: dniNuevo,
+                tenant_name: calendarioInquilinoNombre.trim(),
+                tenant_email: calendarioInquilinoEmail.trim(),
+                tenant_phone: calendarioInquilinoTelefono.trim(),
+                guest_count: Number(calendarioCantidadHuespedes) || null
+            }
+        });
+        if (error) throw error;
+        if (!revision) {
+            const { data: acceso, error: errorAcceso } = await supabaseClient
+                .from("reservation_entry_access")
+                .select("holder_dni")
+                .eq("reservation_id", reservationId)
+                .maybeSingle();
+            if (errorAcceso || acceso?.holder_dni !== dniNuevo) throw new Error("Error confirmando DNI");
+        }
+    } catch {
+        ocultarLoader();
+        guardar.disabled = false;
+        guardar.style.opacity = "1";
+        guardar.style.cursor = "pointer";
+        mostrarAvisoHM("La reserva quedó guardada, pero no pudimos confirmar el DNI. Podés reintentar o cargarlo en el detalle de la reserva.");
+        return;
+    }
+}
+
 if (cobrosParaGuardar.pagos !== null) {
     let resultadoCobros;
     try {
@@ -7077,6 +7125,7 @@ borradoresCobrosHM.clear();
 ocultarLoader();
 
 const reservaFueEditada = eraEdicionReserva;
+calendarioDniNuevo = "";
 
 calendarioReservaEditando = null;
 
