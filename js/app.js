@@ -3285,10 +3285,57 @@ function crearFormularioAutorizacionIngreso(contenedor, estado, reservaId, detal
     titulo.textContent = "Acompañantes";
     campos.appendChild(titulo);
     const filas = [];
+    let guardados = new Map();
+    let revision = data?.revision;
+
+    function leerAcompanante({ nombre, apellido, documento, autorizado }) {
+        return {
+            nombre: nombre.value.trim(),
+            apellido: apellido.value.trim(),
+            dni: documento.value.trim(),
+            autorizado: autorizado.checked
+        };
+    }
+
+    async function guardarUnAcompanante(fila, estadoFila) {
+        if (campos.disabled) return;
+        const persona = leerAcompanante(fila);
+        if (!persona.nombre || !persona.apellido || !persona.dni) {
+            estadoFila.textContent = "Completá nombre, apellido y DNI.";
+            return;
+        }
+
+        campos.disabled = true;
+        guardar.disabled = true;
+        estadoFila.textContent = "Guardando acompañante…";
+        try {
+            const actualizados = new Map(guardados);
+            actualizados.set(fila, persona);
+            const cambios = { companions: [...actualizados.values()], revision: crypto.randomUUID() };
+            const tabla = supabaseClient.from("reservation_entry_access");
+            const consulta = revision
+                ? tabla.update(cambios).eq("reservation_id", reservaId).eq("revision", revision)
+                : tabla.insert({ ...cambios, reservation_id: reservaId });
+            const { data: confirmacion, error } = await consulta.select("revision").maybeSingle();
+            if (error?.code === "23505" || (!error && !confirmacion)) {
+                estadoFila.textContent = "Los datos cambiaron. Volvé a abrir la reserva antes de guardar.";
+                return;
+            }
+            if (error) throw error;
+            revision = confirmacion.revision;
+            guardados = actualizados;
+            estadoFila.textContent = "Acompañante guardado.";
+        } catch {
+            estadoFila.textContent = "No pudimos confirmar el guardado. Volvé a abrir la reserva para verificar.";
+        } finally {
+            campos.disabled = false;
+            guardar.disabled = false;
+        }
+    }
     const lista = document.createElement("div");
     campos.appendChild(lista);
 
-    function agregarAcompanante(acompanante = {}) {
+    function agregarAcompanante(acompanante = {}, guardado = false) {
         const fila = document.createElement("fieldset");
         const encabezado = document.createElement("legend");
         encabezado.textContent = "Acompañante";
@@ -3298,7 +3345,17 @@ function crearFormularioAutorizacionIngreso(contenedor, estado, reservaId, detal
         const documento = campo(fila, "DNI", acompanante.dni, { maximo: 20, dni: true });
         const autorizado = campo(fila, "Autorizado", acompanante.autorizado, { tipo: "checkbox" });
         const camposFila = { nombre, apellido, documento, autorizado };
+        if (guardado) guardados.set(camposFila, acompanante);
         if (puedeEditar) {
+            const guardarFila = document.createElement("button");
+            guardarFila.type = "button";
+            guardarFila.textContent = "Guardar acompañante";
+            const estadoFila = document.createElement("div");
+            estadoFila.setAttribute("role", "status");
+            guardarFila.onclick = () => guardarUnAcompanante(camposFila, estadoFila);
+            fila.addEventListener("input", () => { estadoFila.textContent = ""; });
+            fila.appendChild(guardarFila);
+
             const quitar = document.createElement("button");
             quitar.type = "button";
             quitar.textContent = "Quitar acompañante";
@@ -3306,13 +3363,13 @@ function crearFormularioAutorizacionIngreso(contenedor, estado, reservaId, detal
                 filas.splice(filas.indexOf(camposFila), 1);
                 fila.remove();
             };
-            fila.appendChild(quitar);
+            fila.append(quitar, estadoFila);
         }
         filas.push(camposFila);
         lista.appendChild(fila);
     }
 
-    for (const acompanante of data?.companions ?? []) agregarAcompanante(acompanante);
+    for (const acompanante of data?.companions ?? []) agregarAcompanante(acompanante, true);
     if (puedeEditar) {
         function sugerirAcompanantes() {
             const sugeridos = Math.min(100, Math.max(0, Math.floor(Number(cantidad.value) || 0) - 1));
@@ -3339,17 +3396,14 @@ function crearFormularioAutorizacionIngreso(contenedor, estado, reservaId, detal
     guardar.className = "btn";
     guardar.textContent = "Guardar datos de ingreso";
     formulario.appendChild(guardar);
-    let revision = data?.revision;
 
     formulario.onsubmit = async event => {
         event.preventDefault();
         if (guardar.disabled) return;
-        const acompanantes = filas.map(({ nombre, apellido, documento, autorizado }) => ({
-            nombre: nombre.value.trim(),
-            apellido: apellido.value.trim(),
-            dni: documento.value.trim(),
-            autorizado: autorizado.checked
-        })).filter(persona => persona.nombre || persona.apellido || persona.dni || persona.autorizado);
+        const porFila = new Map(filas.map(fila => [fila, leerAcompanante(fila)]).filter(([, persona]) =>
+            persona.nombre || persona.apellido || persona.dni || persona.autorizado
+        ));
+        const acompanantes = [...porFila.values()];
 
         if (titularAutorizado.checked && !dni.value.trim()) {
             estado.textContent = "Cargá el DNI del titular antes de marcarlo como autorizado.";
@@ -3386,6 +3440,7 @@ function crearFormularioAutorizacionIngreso(contenedor, estado, reservaId, detal
             }
             if (error) throw error;
             revision = guardado;
+            guardados = porFila;
             Object.assign(detalle, {
                 tenant_name: cambios.tenant_name,
                 tenant_email: cambios.tenant_email,
