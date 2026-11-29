@@ -671,9 +671,15 @@
     type="url"
     placeholder="https://forms...">
 
-<label>Observaciones generales</label>
+<label for="infoObservaciones">Asignación de limpieza</label>
+<select id="infoObservaciones" aria-describedby="infoObservacionesEstado" disabled></select>
 
-<textarea id="infoObservaciones"></textarea>
+<form id="infoAltaLimpieza" hidden>
+    <label for="infoNombreLimpieza">Agregar personal de limpieza</label>
+    <input id="infoNombreLimpieza" type="text" maxlength="100" placeholder="Nombre y apellido" required>
+    <button id="infoAgregarLimpieza" type="submit" class="btn">Agregar nombre</button>
+</form>
+<p id="infoObservacionesEstado" role="status"></p>
 
 <div class="btn" onclick="guardarInfoGeneral()">
     <span class="cb-icon white">
@@ -2005,9 +2011,9 @@ onclick="cerrarVisorFoto()">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase.js?v=113"></script>
-<script src="js/storage.js?v=5"></script>
+<script src="js/storage.js?v=6"></script>
 <script src="js/photos.js?v=2"></script>
-<script src="js/app.js?v=218"></script>
+<script src="js/app.js?v=220"></script>
 <script>
 function togglePhotoAmbiente(event) {
     event.stopPropagation();

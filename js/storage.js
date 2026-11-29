@@ -117,15 +117,18 @@ valoracion_url:
                         ...(googleMapsUrl !== undefined && { google_maps_url: googleMapsUrl })
                     })
                     .eq('id', house.id);
-            const { error: houseError } = await (
-                googleMapsUrl === undefined ? update : update.select('id').single()
-            );
+            const { data: savedHouse, error: houseError } =
+                await update.select('id, observaciones').single();
 
             if (houseError) {
                 console.error(
                     '❌ Error actualizando casa:',
                     houseError
                 );
+                return false;
+            }
+
+            if (!savedHouse || savedHouse.observaciones !== (house.obs ?? house.observaciones ?? '')) {
                 return false;
             }
 

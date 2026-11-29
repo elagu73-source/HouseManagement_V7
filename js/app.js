@@ -5750,7 +5750,7 @@ function renderAsignacionesLimpieza(lista, estado, propiedades) {
         const nombre = document.createElement("h3");
         nombre.textContent = asignacion.nombre;
         const observaciones = document.createElement("p");
-        observaciones.textContent = asignacion.observaciones || "Sin observaciones cargadas";
+        observaciones.textContent = asignacion.observaciones || "Sin asignar";
         fila.append(nombre, observaciones);
         lista.appendChild(fila);
     }
@@ -8025,6 +8025,93 @@ function renderInfoGoogleMapsLink(value) {
     link.hidden = !url;
 }
 
+async function cargarPersonalLimpieza() {
+    const nombres = [];
+    const limite = 200;
+    for (let inicio = 0; ; inicio += limite) {
+        const { data, error } = await supabaseClient.from("organization_cleaning_staff")
+            .select("name").order("name").order("id").range(inicio, inicio + limite - 1);
+        if (error) throw error;
+        nombres.push(...data.map(persona => persona.name));
+        if (data.length < limite) return nombres;
+    }
+}
+
+let versionAsignacionLimpieza = 0;
+
+function prepararAsignacionLimpieza(guardada, puedeEditar) {
+    const version = ++versionAsignacionLimpieza;
+    const selector = document.getElementById("infoObservaciones");
+    const estado = document.getElementById("infoObservacionesEstado");
+    const alta = document.getElementById("infoAltaLimpieza");
+    const nombre = document.getElementById("infoNombreLimpieza");
+    const agregar = document.getElementById("infoAgregarLimpieza");
+    alta.hidden = !puedeEditar;
+    selector.disabled = true;
+    agregar.disabled = true;
+    nombre.value = "";
+    estado.textContent = "";
+
+    function mostrarOpciones(nombres, seleccion) {
+        const opciones = [...new Set(nombres)];
+        if (seleccion && !opciones.includes(seleccion)) opciones.push(seleccion);
+        opciones.sort((a, b) => a.localeCompare(b, "es-AR"));
+        selector.replaceChildren(new Option("Sin asignar", ""));
+        for (const opcion of opciones) selector.add(new Option(opcion, opcion));
+        selector.value = seleccion;
+    }
+
+    function indicarCambios() {
+        estado.textContent = selector.value === guardada
+            ? ""
+            : "Asignación sin guardar. Tocá Guardar para aplicarla a esta casa.";
+    }
+
+    mostrarOpciones([], guardada);
+    selector.onchange = indicarCambios;
+    if (!puedeEditar) return;
+
+    async function actualizar(seleccion, recienAgregado) {
+        const nombres = await cargarPersonalLimpieza();
+        if (version !== versionAsignacionLimpieza) return;
+        const elegido = recienAgregado
+            ? nombres.find(persona => persona.toLocaleLowerCase("es-AR") === seleccion.toLocaleLowerCase("es-AR")) ?? seleccion
+            : seleccion;
+        mostrarOpciones(nombres, elegido);
+        selector.disabled = false;
+        agregar.disabled = false;
+        indicarCambios();
+    }
+
+    estado.textContent = "Cargando personal de limpieza…";
+    const carga = actualizar(guardada, false).catch(() => {
+        if (version === versionAsignacionLimpieza) {
+            estado.textContent = "No se pudo cargar el personal de limpieza.";
+        }
+    });
+
+    alta.onsubmit = async event => {
+        event.preventDefault();
+        if (agregar.disabled) return;
+        const nuevoNombre = nombre.value.trim().replace(/\s+/g, " ");
+        if (!nuevoNombre) return;
+        agregar.disabled = true;
+        try {
+            const { error } = await supabaseClient.from("organization_cleaning_staff").insert({ name: nuevoNombre });
+            if (error && error.code !== "23505") throw error;
+            await actualizar(nuevoNombre, true);
+            if (version === versionAsignacionLimpieza) nombre.value = "";
+        } catch {
+            if (version === versionAsignacionLimpieza) {
+                estado.textContent = "No se pudo confirmar el nuevo nombre. Volvé a intentar.";
+            }
+        } finally {
+            if (version === versionAsignacionLimpieza) agregar.disabled = false;
+        }
+    };
+    return carga;
+}
+
 async function openInfoGeneral(){
 
     const h = houses[current];
@@ -8064,14 +8151,10 @@ async function openInfoGeneral(){
     document.getElementById("infoGoogleMapsUrl").value = h.google_maps_url ?? "";
     renderInfoGoogleMapsLink(h.google_maps_url);
 
-    document.getElementById('infoObservaciones').value =
-    h.obs ?? '';
-
-const {
-    data: rolInfoGeneral
-} = await supabaseClient.rpc(
-    "current_organization_role"
-);
+const [{ data: rolInfoGeneral }, { data: esSuperadminInfoGeneral }] = await Promise.all([
+    supabaseClient.rpc("current_organization_role"),
+    supabaseClient.rpc("current_user_is_superadmin")
+]);
 
 const puedeEditarInfoGeneral =
     ["admin", "colaborador"].includes(
@@ -8090,8 +8173,7 @@ const puedeEditarInfoGeneral =
     "infoWifi",
     "infoAlarma",
     "infoGoogleMapsUrl",
-    "infoValoracionUrl",
-    "infoObservaciones"
+    "infoValoracionUrl"
 ].forEach(id => {
     const campo = document.getElementById(id);
 
@@ -8113,7 +8195,11 @@ if (botonGuardarInfo) {
     );
 }
 
+const puedeEditarAsignacion = puedeEditarInfoGeneral &&
+    (rolInfoGeneral === "admin" || esSuperadminInfoGeneral === true);
+const cargaLimpieza = prepararAsignacionLimpieza(h.obs ?? h.observaciones ?? "", puedeEditarAsignacion);
 go('infoGeneral');
+await cargaLimpieza;
 }
 
 async function guardarInfoGeneral() {
@@ -8181,10 +8267,11 @@ async function guardarInfoGeneral() {
 try {
     const saved = await saveHouseToSupabase(h, mapsChanged ? mapsUrl : undefined);
     if (!saved) {
-        alert("No se pudo guardar la información de la casa. Volvé a intentar.");
+        document.getElementById("infoObservacionesEstado").textContent = "Supabase no confirmó el guardado. La selección sigue en pantalla para que puedas reintentar.";
         return;
     }
 
+    h.observaciones = h.obs;
     if (mapsChanged) h.google_maps_url = mapsUrl;
     Object.assign(house, h);
     mapsInput.value = mapsUrl ?? "";
@@ -8205,7 +8292,8 @@ try {
 
     await openHouse(current);
 
-    go("infoGeneral");
+    await openInfoGeneral();
+    document.getElementById("infoObservacionesEstado").textContent = "Asignación de limpieza guardada.";
 } finally {
     ocultarLoader();
 }
@@ -11742,7 +11830,9 @@ function editCurrent() {
 
 async function saveCurrent() {
 
-    const house = houses[current];
+    const actual = houses[current];
+    if (!actual) return;
+    const house = { ...actual };
 
     house.nombre =
         document.getElementById("name").value;
@@ -11772,7 +11862,12 @@ async function saveCurrent() {
     mostrarLoader("Guardando casa...");
 
 try {
-    await saveHouseToSupabase(house);
+    if (!await saveHouseToSupabase(house)) {
+        mostrarAvisoHM("No se pudieron guardar los cambios de la casa.");
+        return;
+    }
+    house.observaciones = house.obs;
+    Object.assign(actual, house);
 
     const savedHouseId = house.id;
 
