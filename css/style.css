@@ -1222,21 +1222,24 @@ button:hover {
 /* BUSCADOR PROPIEDADES */
 
 .property-search,
-#informeAlquileresAccess {
+#informeAlquileresAccess,
+#asignacionesLimpiezaAccess {
     box-sizing: border-box;
     width: 100%;
     height: 44px;
     border-radius: 11px;
 }
 
-#informeAlquileresAccess {
+#informeAlquileresAccess,
+#asignacionesLimpiezaAccess {
     min-height: 44px;
     margin: 8px 0 12px;
     padding: 0 13px;
     background: var(--cb-navy);
 }
 
-#informeAlquileresAccess:hover {
+#informeAlquileresAccess:hover,
+#asignacionesLimpiezaAccess:hover {
     background: #173D60;
 }
 
@@ -3814,4 +3817,24 @@ ESTADO DE CUENTA - MOVIMIENTOS PROPIETARIO MOBILE
     min-height: 0;
     margin: 0;
     accent-color: var(--cb-navy);
+}
+
+.asignaciones-limpieza-lista {
+    padding: 0;
+    list-style: none;
+}
+
+.asignaciones-limpieza-lista .card {
+    cursor: default;
+}
+
+.asignaciones-limpieza-lista h3,
+.asignaciones-limpieza-lista p {
+    margin: 0;
+}
+
+.asignaciones-limpieza-lista p {
+    margin-top: 5px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }

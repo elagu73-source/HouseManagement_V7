@@ -534,6 +534,7 @@ window.hmHandleBack = function() {
     if (
         activeScreen === "activityHistory" ||
         activeScreen === "informeAlquileres" ||
+        activeScreen === "asignacionesLimpieza" ||
         activeScreen === "property" ||
         activeScreen === "usuarios" ||
         activeScreen ===
@@ -2297,6 +2298,8 @@ tarjeta.append(
 async function render(){
     const informeAlquileresAccess = document.getElementById("informeAlquileresAccess");
     informeAlquileresAccess.style.display = "none";
+    const asignacionesLimpiezaAccess = document.getElementById("asignacionesLimpiezaAccess");
+    asignacionesLimpiezaAccess.style.display = "none";
         const thisRender = ++renderVersion;
     const c = document.getElementById('houses');
     c.innerHTML = '';
@@ -2445,6 +2448,7 @@ if (resumenCuentasAccess) {
 
     if (thisRender === renderVersion) {
         informeAlquileresAccess.style.display = puedeVerResumenCuentas ? "block" : "none";
+        asignacionesLimpiezaAccess.style.display = informeAlquileresAccess.style.display;
     }
 }
 
@@ -5706,6 +5710,51 @@ async function cargarInformeAlquileres(casasPorId) {
 }
 
 let versionInformeAlquileres = 0;
+
+async function abrirAsignacionesLimpieza() {
+    if (window.usuarioAutenticado !== true) return;
+
+    try {
+        const [rol, superadmin] = await Promise.all([
+            supabaseClient.rpc("current_organization_role"),
+            supabaseClient.rpc("current_user_is_superadmin")
+        ]);
+        if (document.querySelector(".screen.active")?.id !== "home") return;
+        if ((rol.error || rol.data !== "admin") &&
+            (superadmin.error || superadmin.data !== true)) {
+            mostrarAvisoHM("No tenés permisos para acceder a las asignaciones de limpieza.");
+            return;
+        }
+
+        const lista = document.getElementById("asignacionesLimpiezaContenido");
+        const estado = document.getElementById("asignacionesLimpiezaEstado");
+        renderAsignacionesLimpieza(lista, estado, houses);
+        await go("asignacionesLimpieza");
+        window.scrollTo(0, 0);
+    } catch {
+        mostrarAvisoHM("No se pudo abrir el listado de asignaciones de limpieza.");
+    }
+}
+
+function renderAsignacionesLimpieza(lista, estado, propiedades) {
+    const asignaciones = propiedades.map(casa => ({
+        nombre: casa.nombre || casa.name || casa.nombreCasa || casa.nombre_casa || "Propiedad sin nombre",
+        observaciones: (casa.obs ?? casa.observaciones ?? "").trim()
+    })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es-AR"));
+
+    lista.replaceChildren();
+    estado.textContent = asignaciones.length ? "" : "No hay propiedades disponibles.";
+    for (const asignacion of asignaciones) {
+        const fila = document.createElement("li");
+        fila.className = "card";
+        const nombre = document.createElement("h3");
+        nombre.textContent = asignacion.nombre;
+        const observaciones = document.createElement("p");
+        observaciones.textContent = asignacion.observaciones || "Sin observaciones cargadas";
+        fila.append(nombre, observaciones);
+        lista.appendChild(fila);
+    }
+}
 
 async function abrirInformeAlquileres() {
     if (window.usuarioAutenticado !== true) return;

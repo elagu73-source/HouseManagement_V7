@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#0D2B45">
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>House Management V7</title>
-<link rel="stylesheet" href="css/style.css?v=27"></head><body>
+<link rel="stylesheet" href="css/style.css?v=28"></head><body>
 
 <section id="cover" class="screen active">
     <div class="cover-content">
@@ -204,7 +204,21 @@
     Ver listado de alquileres
 </button>
 
+<button type="button" id="asignacionesLimpiezaAccess" class="btn"
+    onclick="abrirAsignacionesLimpieza()" style="display:none;">
+    Asignaciones limpieza
+</button>
+
 <div id="houses"></div>
+</section>
+
+<section id="asignacionesLimpieza" class="screen">
+    <button type="button" onclick="go('home')" class="btn usuarios-back-btn">
+        &lt; Propiedades
+    </button>
+    <h2>Asignaciones limpieza</h2>
+    <ul id="asignacionesLimpiezaContenido" class="asignaciones-limpieza-lista"></ul>
+    <p id="asignacionesLimpiezaEstado" role="status"></p>
 </section>
 
 <section id="informeAlquileres" class="screen">
@@ -1993,7 +2007,7 @@ onclick="cerrarVisorFoto()">
 <script src="js/supabase.js?v=113"></script>
 <script src="js/storage.js?v=5"></script>
 <script src="js/photos.js?v=2"></script>
-<script src="js/app.js?v=217"></script>
+<script src="js/app.js?v=218"></script>
 <script>
 function togglePhotoAmbiente(event) {
     event.stopPropagation();
