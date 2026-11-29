@@ -8046,6 +8046,11 @@ function prepararAsignacionLimpieza(guardada, puedeEditar) {
     const alta = document.getElementById("infoAltaLimpieza");
     const nombre = document.getElementById("infoNombreLimpieza");
     const agregar = document.getElementById("infoAgregarLimpieza");
+    const quitar = document.getElementById("infoQuitarLimpieza");
+    let nombresDelPadron = [];
+    quitar.hidden = true;
+    quitar.disabled = true;
+    quitar.onclick = null;
     alta.hidden = !puedeEditar;
     selector.disabled = true;
     agregar.disabled = true;
@@ -8057,11 +8062,15 @@ function prepararAsignacionLimpieza(guardada, puedeEditar) {
         if (seleccion && !opciones.includes(seleccion)) opciones.push(seleccion);
         opciones.sort((a, b) => a.localeCompare(b, "es-AR"));
         selector.replaceChildren(new Option("Sin asignar", ""));
-        for (const opcion of opciones) selector.add(new Option(opcion, opcion));
+        for (const opcion of opciones) {
+            const etiqueta = nombres.includes(opcion) ? opcion : opcion + " (asignación actual)";
+            selector.add(new Option(etiqueta, opcion));
+        }
         selector.value = seleccion;
     }
 
     function indicarCambios() {
+        quitar.hidden = !puedeEditar || !nombresDelPadron.includes(selector.value);
         estado.textContent = selector.value === guardada
             ? ""
             : "Asignación sin guardar. Tocá Guardar para aplicarla a esta casa.";
@@ -8077,9 +8086,11 @@ function prepararAsignacionLimpieza(guardada, puedeEditar) {
         const elegido = recienAgregado
             ? nombres.find(persona => persona.toLocaleLowerCase("es-AR") === seleccion.toLocaleLowerCase("es-AR")) ?? seleccion
             : seleccion;
+        nombresDelPadron = nombres;
         mostrarOpciones(nombres, elegido);
         selector.disabled = false;
         agregar.disabled = false;
+        quitar.disabled = false;
         indicarCambios();
     }
 
@@ -8089,6 +8100,36 @@ function prepararAsignacionLimpieza(guardada, puedeEditar) {
             estado.textContent = "No se pudo cargar el personal de limpieza.";
         }
     });
+
+    quitar.onclick = async () => {
+        const seleccionado = selector.value;
+        if (quitar.disabled || agregar.disabled || !nombresDelPadron.includes(seleccionado)) return;
+        if (!window.confirm("¿Quitar a " + seleccionado + " del padrón compartido? Las asignaciones guardadas se conservan.")) return;
+
+        selector.disabled = true;
+        agregar.disabled = true;
+        quitar.disabled = true;
+        try {
+            const { data, error } = await supabaseClient.from("organization_cleaning_staff")
+                .delete().eq("name", seleccionado).select("id").single();
+            if (error || !data) throw error ?? new Error("Baja sin confirmar");
+            if (version !== versionAsignacionLimpieza) return;
+            nombresDelPadron = nombresDelPadron.filter(persona => persona !== seleccionado);
+            mostrarOpciones(nombresDelPadron, guardada);
+            indicarCambios();
+            estado.textContent = "Nombre quitado del padrón. Las asignaciones guardadas se conservan.";
+        } catch {
+            if (version === versionAsignacionLimpieza) {
+                estado.textContent = "No se pudo confirmar la baja del nombre.";
+            }
+        } finally {
+            if (version === versionAsignacionLimpieza) {
+                selector.disabled = false;
+                agregar.disabled = false;
+                quitar.disabled = false;
+            }
+        }
+    };
 
     alta.onsubmit = async event => {
         event.preventDefault();

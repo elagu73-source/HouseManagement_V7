@@ -679,6 +679,7 @@
     <input id="infoNombreLimpieza" type="text" maxlength="100" placeholder="Nombre y apellido" required>
     <button id="infoAgregarLimpieza" type="submit" class="btn">Agregar nombre</button>
 </form>
+<button id="infoQuitarLimpieza" type="button" class="btn" hidden>Quitar del padrón</button>
 <p id="infoObservacionesEstado" role="status"></p>
 
 <div class="btn" onclick="guardarInfoGeneral()">
@@ -2013,7 +2014,7 @@ onclick="cerrarVisorFoto()">
 <script src="js/supabase.js?v=113"></script>
 <script src="js/storage.js?v=6"></script>
 <script src="js/photos.js?v=2"></script>
-<script src="js/app.js?v=220"></script>
+<script src="js/app.js?v=221"></script>
 <script>
 function togglePhotoAmbiente(event) {
     event.stopPropagation();
